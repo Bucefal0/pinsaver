@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Descarga imágenes y videos públicos de Pinterest en la resolución que prefieras." />
+    <title>PinSaver — Descarga contenido de Pinterest</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="noise"></div>
+    <header class="nav">
+      <a class="brand" href="/" aria-label="PinSaver, inicio">
+        <span class="brand-icon">P</span>
+        <span>Pin<span>Saver</span></span>
+      </a>
+      <div class="nav-badge"><span></span> Sin límites · Gratis</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">Pinterest downloader</div>
+        <h1>Tu inspiración,<br /><em>lista para guardar.</em></h1>
+        <p class="hero-copy">
+          Pega un enlace de Pinterest y elige la resolución exacta para descargar
+          la imagen o el video sin marcas de agua.
+        </p>
+
+        <form id="pin-form" class="search-card" novalidate>
+          <label for="pin-url">Enlace de Pinterest</label>
+          <div class="input-row">
+            <span class="link-icon" aria-hidden="true">↗</span>
+            <input
+              id="pin-url"
+              name="url"
+              type="url"
+              inputmode="url"
+              placeholder="https://www.pinterest.com/pin/..."
+              autocomplete="url"
+              required
+              autofocus
+            />
+            <button id="analyze-button" type="submit">
+              <span class="button-text">Buscar contenido</span>
+              <span class="spinner" hidden></span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          <p class="form-hint">Funciona con enlaces de pinterest.com y pin.it</p>
+          <p id="form-error" class="form-error" role="alert"></p>
+        </form>
+
+        <div class="trust-row" aria-label="Características">
+          <span>✓ Sin registro</span>
+          <span>✓ Calidad original</span>
+          <span>✓ Imagen y video</span>
+        </div>
+      </section>
+
+      <section id="result" class="result" aria-live="polite" hidden>
+        <div class="result-header">
+          <div>
+            <div class="eyebrow">Contenido encontrado</div>
+            <h2 id="result-title">Tu pin está listo</h2>
+            <p id="result-description"></p>
+          </div>
+          <button id="reset-button" class="text-button" type="button">Buscar otro enlace ↗</button>
+        </div>
+
+        <div class="result-grid">
+          <div class="preview-wrap">
+            <img id="image-preview" alt="Vista previa del pin" hidden />
+            <video id="video-preview" controls playsinline preload="metadata" hidden></video>
+            <div class="media-chip" id="media-chip">Imagen</div>
+          </div>
+          <div class="options-panel">
+            <div class="options-heading">
+              <h3>Elige la resolución</h3>
+              <span id="options-count"></span>
+            </div>
+            <div id="media-options" class="media-options"></div>
+            <a id="download-button" class="download-button" href="#">
+              <span>Descargar selección</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+            <p class="privacy-note">Tu enlace se analiza temporalmente y no se guarda.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="steps">
+        <article>
+          <span>01</span>
+          <h3>Copia el enlace</h3>
+          <p>Abre un pin y copia la dirección desde el menú compartir.</p>
+        </article>
+        <article>
+          <span>02</span>
+          <h3>Pega y analiza</h3>
+          <p>Detectamos automáticamente si es una imagen o un video.</p>
+        </article>
+        <article>
+          <span>03</span>
+          <h3>Elige y descarga</h3>
+          <p>Selecciona una de las resoluciones disponibles para guardarla.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer>
+      <p>PinSaver no está afiliado a Pinterest. Descarga únicamente contenido que tengas permiso de usar.</p>
+    </footer>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
