@@ -14,6 +14,8 @@ const mediaOptions = document.querySelector("#media-options");
 const optionsCount = document.querySelector("#options-count");
 const downloadButton = document.querySelector("#download-button");
 const resetButton = document.querySelector("#reset-button");
+const previewError = document.querySelector("#preview-error");
+const downloadStatus = document.querySelector("#download-status");
 
 let resolvedMedia = null;
 
@@ -32,31 +34,53 @@ function extensionFromUrl(url) {
   }
 }
 
-function downloadUrlFor(media) {
+function downloadUrlFor(media, inline = false) {
   const title = resolvedMedia.title
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60) || "pinterest";
-  return `/api/download?${new URLSearchParams({
+  const params = new URLSearchParams({
     url: media.url,
     name: `${title}-${media.label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}`
-  })}`;
+  });
+  if (inline) params.set("inline", "1");
+  return `/api/download?${params}`;
+}
+
+function showPreviewError(show) {
+  previewError.hidden = !show;
+}
+
+function attachPreview(element, media) {
+  let triedProxy = false;
+  showPreviewError(false);
+  element.onerror = () => {
+    if (!triedProxy) {
+      triedProxy = true;
+      element.src = downloadUrlFor(media, true);
+    } else {
+      showPreviewError(true);
+    }
+  };
+  element.referrerPolicy = "no-referrer";
+  element.src = media.url;
 }
 
 function selectMedia(index) {
   const media = resolvedMedia.media[index];
   downloadButton.href = downloadUrlFor(media);
+  downloadStatus.textContent = "";
   mediaChip.textContent = media.type === "video" ? "Video" : "Imagen";
   if (media.type === "video") {
     imagePreview.hidden = true;
-    videoPreview.src = media.url;
     videoPreview.hidden = false;
+    attachPreview(videoPreview, media);
   } else {
     videoPreview.pause();
     videoPreview.hidden = true;
-    imagePreview.src = media.url;
     imagePreview.hidden = false;
+    attachPreview(imagePreview, media);
   }
 }
 
@@ -130,6 +154,39 @@ form.addEventListener("submit", async (event) => {
     errorMessage.textContent = error.message || "Ocurrió un error inesperado.";
   } finally {
     setLoading(false);
+  }
+});
+
+downloadButton.addEventListener("click", async (event) => {
+  event.preventDefault();
+  if (downloadButton.getAttribute("aria-busy") === "true") return;
+
+  downloadButton.setAttribute("aria-busy", "true");
+  downloadStatus.className = "download-status";
+  downloadStatus.textContent = "Preparando descarga…";
+
+  try {
+    const response = await fetch(downloadButton.href);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || "No se pudo descargar el archivo.");
+    }
+
+    const filename = response.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? "pinterest";
+    const blobUrl = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000);
+    downloadStatus.textContent = "¡Descarga lista!";
+  } catch (error) {
+    downloadStatus.className = "download-status error";
+    downloadStatus.textContent = error.message;
+  } finally {
+    downloadButton.removeAttribute("aria-busy");
   }
 });
 

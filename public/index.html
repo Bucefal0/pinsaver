@@ -72,6 +72,9 @@
             <img id="image-preview" alt="Vista previa del pin" hidden />
             <video id="video-preview" controls playsinline preload="metadata" hidden></video>
             <div class="media-chip" id="media-chip">Imagen</div>
+            <p id="preview-error" class="preview-error" hidden>
+              No se pudo mostrar la vista previa, pero puedes descargar el archivo.
+            </p>
           </div>
           <div class="options-panel">
             <div class="options-heading">
@@ -83,6 +86,7 @@
               <span>Descargar selección</span>
               <span aria-hidden="true">↓</span>
             </a>
+            <p id="download-status" class="download-status" role="status"></p>
             <p class="privacy-note">Tu enlace se analiza temporalmente y no se guarda.</p>
           </div>
         </div>

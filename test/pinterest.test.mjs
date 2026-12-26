@@ -1,6 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractMedia, isPinterestMediaUrl, isPinterestUrl } from "../lib/pinterest.mjs";
+import {
+  extractCandidates,
+  isPinterestMediaUrl,
+  isPinterestUrl,
+  toResult,
+  verifyCandidates
+} from "../lib/pinterest.mjs";
+
+const PIN_URL = "https://www.pinterest.com/pin/123/";
+
+function pageWith(pin, extraHtml = "") {
+  const props = { initialReduxState: { pins: { 123: { id: "123", ...pin } } } };
+  return `<html><head>${extraHtml}</head><body>
+    <script id="__PWS_INITIAL_PROPS__" type="application/json">${JSON.stringify(props)}</script>
+    <style>.x{background:url(https://i.pinimg.com/originals/d5/3b/01/ui-asset.png)}</style>
+    <img src="https://i.pinimg.com/474x/e9/f5/80/related-pin.jpg">
+  </body></html>`;
+}
+
+function fakeFetch(files) {
+  return async (url, init = {}) => {
+    const file = files[url];
+    const headers = new Headers();
+    if (!file) return new Response(null, { status: 403 });
+    headers.set("content-type", file.type);
+    headers.set("content-length", String(file.bytes));
+    return new Response(init.method === "HEAD" ? null : "x", { status: 200, headers });
+  };
+}
 
 test("validates Pinterest page and media hosts", () => {
   assert.equal(isPinterestUrl("https://es.pinterest.com/pin/123"), true);
@@ -10,42 +38,86 @@ test("validates Pinterest page and media hosts", () => {
   assert.equal(isPinterestMediaUrl("https://example.com/a.jpg"), false);
 });
 
-test("extracts metadata image and embedded video qualities", () => {
-  const html = `
-    <meta property="og:title" content="Idea increíble">
-    <meta property="og:description" content="Una inspiración para guardar">
-    <meta property="og:image" content="https://i.pinimg.com/originals/aa/bb/image.jpg">
-    <meta property="og:video" content="https://v.pinimg.com/videos/mc/123_720p.mp4">
-    <script>{"url":"https://v.pinimg.com/videos/mc/123_1080p.mp4","width":1920,"height":1080}</script>
-  `;
-  const result = extractMedia(html);
+test("uses only the pin's own images, ignoring related pins and site assets", () => {
+  const html = pageWith({
+    title: "Idea",
+    images: {
+      "60x60": { url: "https://i.pinimg.com/60x60/aa/bb/pin.jpg", width: 60, height: 60 },
+      "236x": { url: "https://i.pinimg.com/236x/aa/bb/pin.jpg", width: 236, height: 177 },
+      "736x": { url: "https://i.pinimg.com/736x/aa/bb/pin.jpg", width: 736, height: 550 },
+      orig: { url: "https://i.pinimg.com/originals/aa/bb/pin.png", width: 1200, height: 900 }
+    }
+  });
+  const result = extractCandidates(html, PIN_URL);
 
-  assert.equal(result.title, "Idea increíble");
-  assert.equal(result.type, "video");
-  assert.equal(result.media.length, 3);
-  assert.equal(result.media[0].width, 1920);
-  assert.match(result.preview, /image\.jpg$/);
+  assert.deepEqual(result.media.map((item) => item.url), [
+    "https://i.pinimg.com/originals/aa/bb/pin.png",
+    "https://i.pinimg.com/736x/aa/bb/pin.jpg",
+    "https://i.pinimg.com/236x/aa/bb/pin.jpg"
+  ]);
+  assert.equal(result.title, "Idea");
 });
 
-test("infers dimensions from Pinterest CDN paths", () => {
-  const html = `
-    <meta property="og:image" content="https://i.pinimg.com/originals/aa/bb/image.jpg">
-    <script>
-      "https://i.pinimg.com/236x/aa/bb/image.jpg"
-      "https://i.pinimg.com/736x/aa/bb/image.jpg"
-    </script>
-  `;
-  const result = extractMedia(html);
+test("lists video qualities, deriving MP4 from HLS and using a cover as poster", () => {
+  const html = pageWith({
+    images: { "736x": { url: "https://i.pinimg.com/736x/aa/bb/cover.jpg", width: 736, height: 1308 } },
+    videos: {
+      video_list: {
+        V_720P: { url: "https://v1.pinimg.com/videos/mc/720p/aa/bb/clip.mp4", width: 720, height: 1280 },
+        V_480P: { url: "https://v1.pinimg.com/videos/mc/expmp4/aa/bb/clip_480w.mp4", width: 480, height: 854 },
+        V_HLSV3: { url: "https://v1.pinimg.com/videos/mc/hls/aa/bb/clip.m3u8" }
+      }
+    }
+  });
+  const result = extractCandidates(html, PIN_URL);
 
-  assert.deepEqual(
-    result.media.map((media) => media.label),
-    ["Original", "736px de ancho", "236px de ancho"]
+  assert.equal(result.media.every((item) => item.type === "video"), true);
+  assert.equal(result.media[0].height, 1280);
+  assert.equal(result.poster, "https://i.pinimg.com/736x/aa/bb/cover.jpg");
+  assert.equal(
+    new Set(result.media.map((item) => item.url)).size,
+    result.media.length
   );
+});
+
+test("falls back to meta tags and drops originals Pinterest rejects (403)", async () => {
+  const html = `<meta property="og:title" content="Sin JSON">
+    <meta property="og:image" content="https://i.pinimg.com/736x/aa/bb/cc/pin.jpg">`;
+  const extracted = extractCandidates(html, PIN_URL);
+  const verified = await verifyCandidates(extracted.media, fakeFetch({
+    "https://i.pinimg.com/originals/aa/bb/cc/pin.png": { type: "image/png", bytes: 900_000 },
+    "https://i.pinimg.com/736x/aa/bb/cc/pin.jpg": { type: "image/jpeg", bytes: 120_000 },
+    "https://i.pinimg.com/474x/aa/bb/cc/pin.jpg": { type: "image/jpeg", bytes: 60_000 }
+  }));
+  const result = toResult(extracted, verified);
+
+  assert.deepEqual(result.media.map((item) => item.url), [
+    "https://i.pinimg.com/originals/aa/bb/cc/pin.png",
+    "https://i.pinimg.com/736x/aa/bb/cc/pin.jpg",
+    "https://i.pinimg.com/474x/aa/bb/cc/pin.jpg"
+  ]);
+  assert.equal(result.media[0].label, "Original");
+  assert.equal(result.media[0].size, "879 KB");
+});
+
+test("removes variants that are the same file as another option", async () => {
+  const html = pageWith({
+    images: {
+      "736x": { url: "https://i.pinimg.com/736x/aa/bb/pin.jpg", width: 736, height: 550 },
+      orig: { url: "https://i.pinimg.com/originals/aa/bb/pin.jpg", width: 736, height: 550 }
+    }
+  });
+  const extracted = extractCandidates(html, PIN_URL);
+  const verified = await verifyCandidates(extracted.media, fakeFetch({
+    "https://i.pinimg.com/originals/aa/bb/pin.jpg": { type: "image/jpeg", bytes: 57_460 },
+    "https://i.pinimg.com/736x/aa/bb/pin.jpg": { type: "image/jpeg", bytes: 57_460 }
+  }));
+
+  assert.equal(verified.length, 1);
+  assert.equal(verified[0].original, true);
 });
 
 test("rejects pages without downloadable Pinterest media", () => {
-  assert.throws(
-    () => extractMedia("<html><head><title>Empty</title></head></html>"),
-    /No encontramos/
-  );
+  const result = extractCandidates("<html><head><title>Empty</title></head></html>", PIN_URL);
+  assert.equal(result.media.length, 0);
 });

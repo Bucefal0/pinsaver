@@ -2,8 +2,15 @@ import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
-import { getMediaFromPin, isPinterestMediaUrl, isPinterestUrl } from "./lib/pinterest.mjs";
+import {
+  MEDIA_HEADERS,
+  getMediaFromPin,
+  isPinterestMediaUrl,
+  isPinterestUrl
+} from "./lib/pinterest.mjs";
 
 const publicDirectory = fileURLToPath(new URL("./public/", import.meta.url));
 const port = Number.parseInt(process.env.PORT ?? "3000", 10);
@@ -52,28 +59,31 @@ async function handleResolve(request, response) {
   }
 }
 
-async function handleDownload(requestUrl, response) {
+async function handleDownload(request, requestUrl, response) {
   const mediaUrl = requestUrl.searchParams.get("url");
   const suggestedName = requestUrl.searchParams.get("name") ?? "pinterest-media";
+  const inline = requestUrl.searchParams.get("inline") === "1";
 
   if (!mediaUrl || !isPinterestMediaUrl(mediaUrl)) {
     return sendJson(response, 400, { error: "El archivo solicitado no es válido." });
   }
 
+  const abort = new AbortController();
+  response.on("close", () => abort.abort());
+
   try {
+    const headers = { ...MEDIA_HEADERS };
+    if (request.headers.range) headers.range = request.headers.range;
+
     const upstream = await fetch(mediaUrl, {
-      headers: {
-        "user-agent": "Mozilla/5.0 (compatible; PinSaver/1.0)",
-        accept: "image/*,video/*,*/*;q=0.8",
-        referer: "https://www.pinterest.com/"
-      },
-      signal: AbortSignal.timeout(20_000),
+      headers,
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(120_000)]),
       redirect: "follow"
     });
 
     if (!upstream.ok || !upstream.body) {
       return sendJson(response, 502, {
-        error: "Pinterest no permitió descargar el archivo."
+        error: `Pinterest rechazó la descarga (código ${upstream.status}). Vuelve a analizar el enlace e inténtalo de nuevo.`
       });
     }
 
@@ -89,27 +99,22 @@ async function handleDownload(requestUrl, response) {
       .replace(/[^\p{L}\p{N}._-]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 80) || "pinterest-media";
-    const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
 
-    response.writeHead(200, {
-      "content-type": contentType,
-      "content-disposition": `attachment; filename="${safeName}${safeName.endsWith(extension) ? "" : extension}"`,
-      "cache-control": "private, max-age=3600"
-    });
-
-    const reader = upstream.body.getReader();
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        response.write(Buffer.from(value));
-      }
-      response.end();
-    } finally {
-      reader.releaseLock();
+    const responseHeaders = {
+      "content-type": upstream.headers.get("content-type") ?? "application/octet-stream",
+      "content-disposition": `${inline ? "inline" : "attachment"}; filename="${safeName}${safeName.endsWith(extension) ? "" : extension}"`,
+      "cache-control": "private, max-age=3600",
+      "accept-ranges": "bytes"
+    };
+    for (const name of ["content-length", "content-range"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders[name] = value;
     }
+
+    response.writeHead(upstream.status, responseHeaders);
+    await pipeline(Readable.fromWeb(upstream.body), response);
   } catch (error) {
-    if (response.headersSent) response.destroy(error);
+    if (response.headersSent) response.destroy();
     else sendJson(response, 502, { error: "No se pudo completar la descarga." });
   }
 }
@@ -162,7 +167,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (request.method === "GET" && requestUrl.pathname === "/api/download") {
-    return handleDownload(requestUrl, response);
+    return handleDownload(request, requestUrl, response);
   }
 
   if (request.method === "GET") return serveStatic(requestUrl, response);
