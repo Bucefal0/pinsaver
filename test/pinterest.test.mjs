@@ -82,6 +82,7 @@ test("lists video qualities, deriving MP4 from HLS and using a cover as poster",
 
 test("falls back to meta tags and drops originals Pinterest rejects (403)", async () => {
   const html = `<meta property="og:title" content="Sin JSON">
+    <meta property="og:url" content="https://www.pinterest.com/pin/123/">
     <meta property="og:image" content="https://i.pinimg.com/736x/aa/bb/cc/pin.jpg">`;
   const extracted = extractCandidates(html, PIN_URL);
   const verified = await verifyCandidates(extracted.media, fakeFetch({
@@ -115,6 +116,16 @@ test("removes variants that are the same file as another option", async () => {
 
   assert.equal(verified.length, 1);
   assert.equal(verified[0].original, true);
+});
+
+test("ignores generic login-wall metadata that does not belong to a pin", () => {
+  const html = `<meta property="og:title" content="Cheat sheets | Sinif">
+    <meta property="og:url" content="https://www.pinterest.com/">
+    <meta property="og:image" content="https://i.pinimg.com/originals/d5/3b/01/ui-asset.png">`;
+  const result = extractCandidates(html, PIN_URL);
+
+  assert.equal(result.media.length, 0);
+  assert.equal(result.title, "Contenido de Pinterest");
 });
 
 test("rejects pages without downloadable Pinterest media", () => {
