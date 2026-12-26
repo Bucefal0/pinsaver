@@ -149,6 +149,10 @@ async function serveStatic(requestUrl, response) {
 const server = createServer(async (request, response) => {
   const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
 
+  if (request.method === "GET" && requestUrl.pathname === "/health") {
+    return sendJson(response, 200, { status: "ok" });
+  }
+
   if (request.method === "POST" && requestUrl.pathname === "/api/resolve") {
     try {
       return await handleResolve(request, response);
@@ -167,6 +171,6 @@ const server = createServer(async (request, response) => {
   response.end();
 });
 
-server.listen(port, () => {
+server.listen(port, "0.0.0.0", () => {
   console.log(`PinSaver disponible en http://localhost:${port}`);
 });

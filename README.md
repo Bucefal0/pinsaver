@@ -3,6 +3,14 @@
 Aplicación web para analizar enlaces públicos de Pinterest, identificar imágenes o
 videos y ofrecer sus resoluciones disponibles para descarga.
 
+## Publicar la página web
+
+[![Desplegar en Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Bucefal0/pinsaver)
+
+Pulsa el botón, inicia sesión en Render y confirma el despliegue. Render creará una
+dirección pública como `https://pinsaver-xxxx.onrender.com`; desde esa página se
+pega el enlace y se realiza todo el proceso sin usar GitHub Actions ni la terminal.
+
 ## Requisitos
 
 - Node.js 20 o superior
@@ -10,7 +18,7 @@ videos y ofrecer sus resoluciones disponibles para descarga.
 
 ## Uso
 
-### Desde GitHub (recomendado)
+### Desde GitHub Actions (alternativa)
 
 1. Abre la pestaña **Actions** del repositorio.
 2. Selecciona **Descargar pin**.
