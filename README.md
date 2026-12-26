@@ -10,6 +10,19 @@ videos y ofrecer sus resoluciones disponibles para descarga.
 
 ## Uso
 
+### Desde GitHub (recomendado)
+
+1. Abre la pestaña **Actions** del repositorio.
+2. Selecciona **Descargar pin**.
+3. Pulsa **Run workflow**.
+4. Pega el enlace público de Pinterest y confirma con **Run workflow**.
+5. Cuando termine, entra en la ejecución y descarga el archivo desde **Artifacts**.
+
+GitHub selecciona automáticamente la mejor resolución disponible. El archivo se
+conserva durante 7 días.
+
+### En tu computadora
+
 ```bash
 npm start
 ```
