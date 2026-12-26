@@ -32,8 +32,13 @@ function fakeFetch(files) {
 
 test("validates Pinterest page and media hosts", () => {
   assert.equal(isPinterestUrl("https://es.pinterest.com/pin/123"), true);
+  assert.equal(isPinterestUrl("https://www.pinterest.com.mx/pin/123/sent/"), true);
+  assert.equal(isPinterestUrl("https://www.pinterest.es/pin/123"), true);
+  assert.equal(isPinterestUrl("https://www.pinterest.co.uk/pin/123"), true);
   assert.equal(isPinterestUrl("https://pin.it/example"), true);
   assert.equal(isPinterestUrl("https://pinterest.com.evil.test/pin/123"), false);
+  assert.equal(isPinterestUrl("https://pinterest.com.mx.evil.com/pin/123"), false);
+  assert.equal(isPinterestUrl("https://evilpinterest.com/pin/123"), false);
   assert.equal(isPinterestMediaUrl("https://i.pinimg.com/736x/a/b.jpg"), true);
   assert.equal(isPinterestMediaUrl("https://example.com/a.jpg"), false);
 });
